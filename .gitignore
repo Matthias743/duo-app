@@ -1,0 +1,22 @@
+# Données du relais local de test (messages chiffrés de test)
+data/
+
+# Python
+__pycache__/
+*.pyc
+
+# Réglages personnels de l'éditeur et de Claude Code
+.claude/settings.local.json
+.vscode/
+.idea/
+
+# Système
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Secrets : rien de tout ça ne doit jamais être publié
+.env
+.env.*
+*.pem
+*.key

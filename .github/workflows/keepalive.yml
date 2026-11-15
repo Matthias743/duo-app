@@ -1,0 +1,28 @@
+# Réveil automatique : Supabase met en pause un projet gratuit après une
+# semaine sans activité. Cette tâche appelle le relais deux fois par semaine
+# pour l'en empêcher, même pendant des vacances.
+#
+# Elle n'envoie ni ne lit aucune donnée : elle demande seulement l'heure au
+# relais. La clé utilisée est la clé publique, déjà présente dans l'app.
+name: Réveil du relais
+
+on:
+  schedule:
+    - cron: '17 6 * * 1,4' # lundi et jeudi, 6 h 17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Appel du relais
+        run: |
+          url=$(grep -oP "SUPABASE_URL = '\K[^']+" app/config.js)
+          key=$(grep -oP "SUPABASE_KEY = '\K[^']+" app/config.js)
+          curl --fail --silent --show-error -X POST "$url/rest/v1/rpc/duo_ping" \
+            -H "apikey: $key" -H "Authorization: Bearer $key" -H "Content-Type: application/json" -d '{}'
+          echo

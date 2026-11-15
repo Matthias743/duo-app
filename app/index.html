@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <!-- Verrou de sécurité : l'app ne charge que son propre code et ne parle
+       qu'à son relais. Un hébergement statique ne peut pas envoyer cet
+       en-tête, d'où sa présence ici. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; media-src 'self' blob:; connect-src 'self' https://ijgbimnocbuqmcddrvxg.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#fff6ee" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#120e20" media="(prefers-color-scheme: dark)">
+  <title>Duo</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Duo">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <main id="setup" class="gate" hidden>
+    <div class="brand">
+      <svg class="mark" viewBox="0 0 48 32" aria-hidden="true"><circle class="a" cx="17" cy="16" r="13"/><circle class="b" cx="31" cy="16" r="11"/></svg>
+      <h1>Duo</h1>
+    </div>
+    <p class="lead">Votre espace privé, à deux.</p>
+    <form id="setup-form">
+      <label for="setup-pass">Choisissez un code secret</label>
+      <input id="setup-pass" type="password" autocomplete="new-password" minlength="6" required>
+      <label for="setup-pass2">Confirmez-le</label>
+      <input id="setup-pass2" type="password" autocomplete="new-password" minlength="6" required>
+      <p class="hint">Au moins 6 caractères, plus c'est long mieux c'est. Ce code protège vos clés sur cet appareil. Il n'existe aucun moyen de le récupérer si vous l'oubliez.</p>
+      <p class="error" id="setup-error" role="alert"></p>
+      <button type="submit" class="primary">Créer mon accès</button>
+    </form>
+  </main>
+
+  <main id="unlock" class="gate" hidden>
+    <div class="brand">
+      <svg class="mark" viewBox="0 0 48 32" aria-hidden="true"><circle class="a" cx="17" cy="16" r="13"/><circle class="b" cx="31" cy="16" r="11"/></svg>
+      <h1>Duo</h1>
+    </div>
+    <p class="lead">Entrez votre code pour ouvrir.</p>
+    <form id="unlock-form">
+      <label for="unlock-pass">Code secret</label>
+      <input id="unlock-pass" type="password" autocomplete="current-password" required>
+      <p class="error" id="unlock-error" role="alert"></p>
+      <button type="submit" class="primary">Déverrouiller</button>
+    </form>
+    <button type="button" class="link" id="btn-wipe">Tout effacer sur cet appareil</button>
+  </main>
+
+  <main id="pair" class="gate" hidden>
+    <div class="brand">
+      <svg class="mark" viewBox="0 0 48 32" aria-hidden="true"><circle class="a" cx="17" cy="16" r="13"/><circle class="b" cx="31" cy="16" r="11"/></svg>
+      <h1>Duo</h1>
+    </div>
+    <p class="lead" id="pair-lead"></p>
+    <form id="pair-form" novalidate>
+      <label for="pair-pass">Mot de passe commun</label>
+      <input id="pair-pass" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <div id="pair-confirm" class="stack">
+        <label for="pair-pass2">Confirmez-le</label>
+        <input id="pair-pass2" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
+      </div>
+      <p class="hint" id="pair-hint"></p>
+      <p class="error" id="pair-error" role="alert"></p>
+      <button type="submit" class="primary" id="pair-submit"></button>
+    </form>
+  </main>
+
+  <div id="chat" hidden>
+    <header>
+      <button type="button" class="profile-btn" id="btn-profile" title="Voir le profil de la conversation">
+        <svg class="mark small" viewBox="0 0 48 32" aria-hidden="true"><circle class="a" cx="17" cy="16" r="13"/><circle class="b" cx="31" cy="16" r="11"/></svg>
+        <span class="title">
+          <span class="name-row">
+            <strong id="peer-name">Duo</strong>
+            <span id="flame" class="flame" hidden></span>
+          </span>
+          <span id="status">Connexion…</span>
+        </span>
+      </button>
+      <div class="actions">
+        <button type="button" class="round" id="btn-story" title="Story">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke-dasharray="4.2 3"/><circle cx="12" cy="12" r="3.5"/></svg>
+          <span class="sr">Story</span>
+          <span id="story-count" class="badge" hidden></span>
+        </button>
+        <button type="button" class="round" id="btn-settings" title="Réglages">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
+          <span class="sr">Réglages</span>
+        </button>
+        <button type="button" class="round" id="btn-lock" title="Verrouiller">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+          <span class="sr">Verrouiller</span>
+        </button>
+      </div>
+    </header>
+
+    <section id="invite" class="notice" hidden>
+      <p><strong>En attente de l'autre personne.</strong> Envoyez-lui ce lien d'invitation :</p>
+      <div class="row">
+        <input id="invite-link" type="text" readonly aria-label="Lien d'invitation">
+        <button type="button" id="invite-copy">Copier</button>
+      </div>
+    </section>
+
+    <section id="verify" class="notice" hidden>
+      <p><strong>Code de sécurité</strong></p>
+      <p id="verify-code" class="code"></p>
+      <p class="hint">Comparez ce code avec celui affiché sur l'autre appareil, de vive voix ou côte à côte. S'ils sont identiques, personne ne s'est glissé entre vous.</p>
+      <p class="hint" id="verify-pending"><strong>Vous pourrez écrire une fois le code confirmé.</strong> S'il est différent, ne confirmez pas : quelqu'un d'autre a peut-être pris la place.</p>
+      <div class="row">
+        <button type="button" class="primary" id="verify-ok">C'est le même</button>
+        <button type="button" id="verify-close">Fermer</button>
+      </div>
+    </section>
+
+    <section id="alarm" class="notice danger" hidden>
+      <p><strong>Attention : la clé de l'autre appareil a changé.</strong></p>
+      <p class="hint">L'envoi est bloqué. Soit l'autre personne a réinstallé l'app, soit quelqu'un essaie de se faire passer pour elle. Vérifiez avec elle avant de continuer.</p>
+    </section>
+
+    <section id="removed" class="notice danger" hidden>
+      <p><strong>Cet appareil a été retiré de l'espace.</strong></p>
+      <p class="hint">L'autre personne a associé un nouvel appareil à la place de celui-ci. Il ne peut plus envoyer ni recevoir de messages. Si c'est une erreur, voyez avec elle.</p>
+    </section>
+
+    <ol id="messages" aria-live="polite"></ol>
+    <!-- L'avatar de l'autre personne surgit ici quand elle est dans la discussion. -->
+    <div id="presence" class="presence" role="status" hidden>
+      <span id="presence-avatar" class="avatar" aria-hidden="true"></span>
+      <p id="typing" class="typing"></p>
+    </div>
+
+    <form id="composer">
+      <div id="upload" class="upload" role="status" hidden>
+        <span id="upload-label"></span>
+        <progress id="upload-bar" max="1" value="0"></progress>
+      </div>
+      <div id="reply-bar" class="reply-bar" hidden>
+        <div class="reply-text">
+          <strong id="reply-who"></strong>
+          <span id="reply-preview"></span>
+        </div>
+        <button type="button" id="reply-cancel" title="Annuler la réponse" aria-label="Annuler la réponse">×</button>
+      </div>
+      <div class="tools">
+        <button type="button" class="tool" id="cam" title="Prendre une photo">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg>
+          <span class="sr">Prendre une photo</span>
+        </button>
+        <button type="button" class="tool" id="btn-gallery" title="Galerie">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="M21 15.5l-5-5L7.5 19"/></svg>
+          <span class="sr">Galerie</span>
+        </button>
+        <label class="tool" title="Joindre un fichier">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5l-7.8 7.8a5 5 0 0 1-7-7l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.4a1.7 1.7 0 0 1-2.4-2.4l7.8-7.7"/></svg>
+          <span class="sr">Joindre un fichier</span>
+          <input id="file" type="file" multiple hidden>
+        </label>
+        <button type="button" class="tool" id="mic" title="Message vocal" aria-pressed="false">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
+          <span class="sr">Message vocal</span>
+        </button>
+        <select id="ttl" aria-label="Durée de vie du message">
+          <option value="0">Conservé</option>
+          <option value="60">Disparaît en 1 min</option>
+          <option value="3600">Disparaît en 1 h</option>
+          <option value="86400">Disparaît en 24 h</option>
+        </select>
+      </div>
+      <div class="row">
+        <button type="button" class="me-avatar" id="me-avatar" title="Changer mon avatar" aria-label="Changer mon avatar">🙂</button>
+        <textarea id="text" rows="1" placeholder="Message" aria-label="Message"></textarea>
+        <button type="submit" class="primary send" id="send" title="Envoyer">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          <span class="sr">Envoyer</span>
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Appareil photo intégré : la photo ne passe jamais par la galerie du téléphone. -->
+  <div id="camera" class="overlay dark" hidden>
+    <video id="cam-video" playsinline autoplay muted></video>
+    <canvas id="cam-canvas" hidden></canvas>
+    <video id="cam-clip" playsinline controls loop hidden></video>
+    <div class="overlay-top">
+      <button type="button" id="cam-close">Fermer</button>
+      <span id="cam-timer" class="pill" role="status" hidden></span>
+      <button type="button" id="cam-flip">Retourner</button>
+    </div>
+    <div class="overlay-bottom" id="cam-live">
+      <button type="button" id="cam-snap" class="shutter" aria-label="Prendre une photo, ou rester appuyé pour filmer"></button>
+      <p class="cam-hint">Touchez pour une photo, restez appuyé pour filmer</p>
+    </div>
+    <div class="overlay-bottom" id="cam-review" hidden>
+      <div class="edit-tools" id="cam-edit">
+        <button type="button" id="edit-text" aria-pressed="false">Texte</button>
+        <button type="button" id="edit-draw" aria-pressed="false">Dessin</button>
+        <button type="button" id="edit-filter">Filtre : aucun</button>
+        <button type="button" id="edit-undo" hidden>Annuler le trait</button>
+      </div>
+      <div class="edit-tools" id="edit-colors" role="group" aria-label="Couleur du trait" hidden></div>
+      <input id="edit-caption" type="text" maxlength="60" placeholder="Votre légende" aria-label="Légende" autocomplete="off" hidden>
+      <div class="edit-tools">
+        <button type="button" id="cam-retry">Reprendre</button>
+        <button type="button" id="cam-keep">Garder</button>
+        <button type="button" id="cam-story">Story</button>
+        <button type="button" id="cam-send" class="primary">Envoyer</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Story à deux : photos et vidéos visibles 24 h. -->
+  <div id="story" class="overlay" hidden>
+    <header>
+      <strong>Story du jour</strong>
+      <div class="row">
+        <button type="button" id="story-add" class="primary">Ajouter</button>
+        <button type="button" id="story-close">Fermer</button>
+      </div>
+    </header>
+    <p class="hint" id="story-empty">Rien pour l'instant. Ce que vous ajoutez ici est visible par vous deux et disparaît au bout de 24 h.</p>
+    <ul id="story-list"></ul>
+  </div>
+
+  <!-- Profil de la conversation : avatars, score commun, flammes. -->
+  <div id="profile" class="overlay" hidden>
+    <header>
+      <strong>Notre conversation</strong>
+      <button type="button" id="profile-close">Fermer</button>
+    </header>
+    <div class="panel profile">
+      <div class="duo-avatars" aria-hidden="true">
+        <span class="avatar big" id="profile-me"></span>
+        <span class="avatar big" id="profile-them"></span>
+      </div>
+      <p class="profile-names" id="profile-names"></p>
+      <p class="score" id="profile-score">0</p>
+      <p class="score-label">Score de messages</p>
+      <div class="stats">
+        <div><strong id="profile-mine">0</strong><span>envoyés par vous</span></div>
+        <div><strong id="profile-theirs">0</strong><span id="profile-theirs-label"></span></div>
+        <div><strong id="profile-flame">0</strong><span id="profile-flame-label"></span></div>
+      </div>
+      <div class="level">
+        <p id="profile-level"></p>
+        <progress id="profile-progress" max="1" value="0"></progress>
+        <p class="hint" id="profile-next"></p>
+      </div>
+      <p class="hint" id="profile-since"></p>
+      <p class="hint">Chaque message, photo, vidéo, story ou réaction envoyé ajoute un point. Le score est commun : vous voyez le même tous les deux.</p>
+    </div>
+  </div>
+
+  <div id="settings" class="overlay" hidden>
+    <header>
+      <strong>Réglages</strong>
+      <button type="button" id="settings-close">Fermer</button>
+    </header>
+    <div class="panel">
+      <p class="label" id="avatars-label">Votre avatar</p>
+      <div id="avatars" class="avatars" role="group" aria-labelledby="avatars-label"></div>
+      <input id="avatar-custom" type="text" maxlength="24" autocomplete="off" placeholder="Ou tapez n'importe quel emoji" aria-label="Autre emoji">
+      <p class="hint">Il apparaît chez l'autre personne quand vous êtes dans la discussion. Vous pouvez le changer quand vous voulez.</p>
+      <label for="nick">Surnom de l'autre personne</label>
+      <input id="nick" type="text" maxlength="24" autocomplete="off">
+      <p class="hint">Affiché en haut de la discussion. Il reste sur cet appareil : l'autre personne ne le voit pas.</p>
+      <p class="label" id="accents-label">Couleur</p>
+      <div id="accents" class="swatches" role="group" aria-labelledby="accents-label"></div>
+      <p class="label">Fond de la discussion</p>
+      <div class="row wrap">
+        <button type="button" id="wall-pick">Choisir une photo</button>
+        <button type="button" id="wall-remove" hidden>Retirer le fond</button>
+        <input id="wall-file" type="file" accept="image/*" hidden>
+      </div>
+      <p class="hint">La photo reste sur cet appareil, chiffrée par votre code. L'autre personne ne la voit pas.</p>
+
+      <p class="label">Alertes</p>
+      <label class="check"><input type="checkbox" id="pref-sound"> Son à l'arrivée d'un message</label>
+      <label class="check"><input type="checkbox" id="pref-notify"> Notification quand l'app est en arrière-plan</label>
+      <p class="hint">Les alertes fonctionnent tant que l'app reste ouverte en arrière-plan. Elles ne montrent jamais le contenu du message.</p>
+
+      <p class="label">Changer mon code secret</p>
+      <form id="pass-form" class="stack" novalidate>
+        <input id="pass-old" type="password" autocomplete="current-password" placeholder="Code actuel" aria-label="Code actuel">
+        <input id="pass-new" type="password" autocomplete="new-password" placeholder="Nouveau code" aria-label="Nouveau code">
+        <input id="pass-new2" type="password" autocomplete="new-password" placeholder="Nouveau code, encore" aria-label="Confirmation du nouveau code">
+        <p class="error" id="pass-error" role="alert"></p>
+        <button type="submit">Changer le code</button>
+      </form>
+
+      <p class="label" id="repair-label">Appareil de l'autre personne</p>
+      <p class="hint" id="repair-hint">Si elle a perdu ou changé de téléphone, libérez sa place : son ancien appareil sera exclu, et le nouveau pourra rejoindre avec le lien d'invitation et le mot de passe commun. Il ne pourra pas lire les anciens messages.</p>
+      <button type="button" id="repair"></button>
+      <button type="button" id="btn-code" hidden>Voir le code de sécurité</button>
+    </div>
+  </div>
+
+  <!-- Galerie privée, chiffrée sur l'appareil. -->
+  <div id="gallery" class="overlay" hidden>
+    <header>
+      <strong>Galerie</strong>
+      <button type="button" id="gallery-close">Fermer</button>
+    </header>
+    <p class="hint" id="gallery-empty">Aucune photo gardée pour l'instant. Prenez une photo ou ouvrez une photo de la discussion, puis choisissez « Garder ».</p>
+    <ul id="gallery-grid"></ul>
+  </div>
+
+  <div id="viewer" class="overlay dark" hidden>
+    <img id="viewer-img" alt="">
+    <div class="overlay-top">
+      <button type="button" id="viewer-close">Fermer</button>
+    </div>
+    <div class="overlay-bottom">
+      <button type="button" id="viewer-delete">Supprimer</button>
+      <button type="button" id="viewer-keep">Garder dans la galerie</button>
+      <button type="button" id="viewer-wall">Mettre en fond</button>
+      <button type="button" id="viewer-send" class="primary">Envoyer</button>
+    </div>
+  </div>
+
+  <div id="toast" role="status" hidden></div>
+
+  <script type="module" src="main.js"></script>
+</body>
+</html>

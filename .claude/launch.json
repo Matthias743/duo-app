@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "duo",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["server/relay.py"],
+      "port": 8787
+    }
+  ]
+}
