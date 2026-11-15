@@ -289,6 +289,7 @@ const PAIR_ERRORS = {
   room_full: 'Cet espace est déjà complet : deux appareils y sont déjà associés.',
   too_many_attempts: "Trop d'essais. Attendez une minute avant de réessayer.",
   removed: "Cet appareil a été retiré de l'espace.",
+  closed: "Ce relais est réservé à un autre espace. Impossible d'en créer un nouveau.",
 };
 
 $('pair-form').addEventListener('submit', async (e) => {
@@ -507,6 +508,7 @@ async function enterChat() {
   $('verify').hidden = true;
   $('alarm').hidden = true;
   $('removed').hidden = true;
+  $('gone').hidden = true;
   $('btn-code').hidden = true;
   $('presence').hidden = true;
   $('invite-link').value = `${location.origin}${location.pathname}#r=${st.room.id}`;
@@ -636,6 +638,17 @@ async function tick() {
 async function handleMembers(list) {
   const me = st.identity.pub;
   let members = list;
+  if (!members.length) {
+    // L'espace n'existe plus sur le relais (effacé). On ne le recrée surtout
+    // pas tout seul : il prendrait la place d'un espace créé ailleurs.
+    st.halted = true;
+    st.key = null;
+    setComposer(false);
+    $('gone').hidden = false;
+    $('presence').hidden = true;
+    setStatus('Espace introuvable');
+    throw new Error('room gone');
+  }
   if (!members.includes(me)) {
     try {
       members = (await A.join(st.room.id, me, st.space.auth)).members;
