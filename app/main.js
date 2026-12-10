@@ -25,7 +25,10 @@ const AVATARS = [
 ];
 const DEFAULT_PREFS = { nick: '', accent: 'corail', avatar: '🙂', sound: true, notify: false };
 const ID_RE = /^[A-Za-z0-9_-]{16,128}$/;
-const MEDIA_RE = /^(image|audio|video)\/[\w.+-]+$/;
+// Types affichés tels quels dans la discussion. Le SVG en est exclu : c'est
+// un document qui peut contenir du script, et ouvert dans un nouvel onglet il
+// aurait les droits de l'app. Il est proposé en téléchargement, comme le reste.
+const MEDIA_RE = /^(?!image\/svg)(image|audio|video)\/[\w.+-]+$/;
 
 const te = new TextEncoder();
 const td = new TextDecoder();
@@ -52,6 +55,7 @@ const st = {
   blobs: new Map(), // id du message -> id de son fichier sur le relais
   reacts: new Map(), // id du message -> { cléPublique: emoji }
   stories: new Map(), // id -> { m, payload, mine }
+  deleted: new Map(), // id d'un message supprimé -> clé publique de son auteur
   pending: new Map(), // id -> bulle « envoi en cours »
   outbox: [], // envois en attente de réseau
   replyTo: null, // { id, from, text }
@@ -170,6 +174,12 @@ function confirmButton(btn, label, confirmLabel, action) {
 // ---------- démarrage, création, déverrouillage ----------
 
 async function boot() {
+  // Glissée dans le cadre d'une autre page, l'app ne s'ouvre pas : cette page
+  // pourrait cacher ce qu'on touche ou ce qu'on tape.
+  if (window.top !== window.self) {
+    document.body.textContent = "Duo ne s'ouvre pas à l'intérieur d'une autre page. Ouvrez-le directement.";
+    return;
+  }
   if (!window.isSecureContext || !window.crypto?.subtle) {
     document.body.textContent = "Cette app a besoin d'une connexion sécurisée (HTTPS ou localhost).";
     return;
@@ -389,6 +399,7 @@ function resetView() {
   st.blobs.clear();
   st.reacts.clear();
   st.stories.clear();
+  st.deleted.clear();
   st.pending.clear();
   st.maxTheirSeq = 0;
   st.timers.forEach(clearTimeout);
@@ -583,6 +594,10 @@ async function tick() {
     const res = await A.fetchMessages(st.room.id, st.seq);
     if (session !== st.session) return;
 
+    // Espace effacé du relais : on s'arrête avant de toucher au cache, pour
+    // que l'historique gardé sur cet appareil reste lisible.
+    if (Array.isArray(res.members) && !res.members.length) await handleMembers(res.members);
+
     // Le relais a moins de messages que notre cache : il a été réinitialisé.
     if (Number.isFinite(res.seq) && res.seq < st.seq) {
       await S.cacheClear();
@@ -732,7 +747,10 @@ $('invite-copy').addEventListener('click', async () => {
 // les quelques secondes tant que l'app est à l'écran, et mon avatar.
 
 async function publishState(leaving = false) {
-  if (!st.key) return;
+  // Rien ne part avant la confirmation du code de sécurité, pas même la
+  // présence, l'avatar ou les accusés de lecture : l'autre appareil n'est
+  // peut-être pas celui qu'on croit.
+  if (!canWrite()) return;
   // Tout est capturé d'emblée : au verrouillage, ces valeurs sont effacées
   // juste après l'appel.
   const key = st.key;
@@ -1022,6 +1040,9 @@ async function processEnvelope(m) {
   if (st.seen.has(m.id)) return;
   st.seen.add(m.id);
   if (m.exp && m.exp <= Date.now()) { st.gone.add(m.id); return; }
+  // Déjà supprimé par son auteur : il ne revient pas, même si le relais le
+  // renvoie plus tard sous un autre numéro.
+  if (st.deleted.get(m.id) === m.from) { st.gone.add(m.id); return; }
 
   const mine = m.from === st.identity.pub;
   const payload = await openEnvelope(m);
@@ -1036,8 +1057,10 @@ async function processEnvelope(m) {
     return;
   }
   if (payload?.t === 'delete') {
-    // On ne supprime que les messages de celui qui le demande.
+    // On ne supprime que les messages de celui qui le demande. L'ordre reste
+    // dans le cache : il vaut donc aussi après un verrouillage.
     const target = String(payload.target);
+    st.deleted.set(target, m.from);
     if (st.senders.get(target) === m.from) removeMessage(target);
     return;
   }
