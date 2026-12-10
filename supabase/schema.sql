@@ -70,12 +70,19 @@ create table if not exists duo.fails (
   primary key (room_id, ip)
 );
 
+-- Heure du dernier réveil du relais (voir duo_ping).
+create table if not exists duo.keepalive (
+  id smallint primary key check (id = 1),
+  at bigint not null
+);
+
 alter table duo.config enable row level security;
 alter table duo.rooms enable row level security;
 alter table duo.members enable row level security;
 alter table duo.messages enable row level security;
 alter table duo.blobs enable row level security;
 alter table duo.fails enable row level security;
+alter table duo.keepalive enable row level security;
 
 -- ---------- fonctions internes ----------
 
@@ -181,9 +188,20 @@ $$;
 
 -- ---------- fonctions appelées par l'app ----------
 
+-- Réveil, appelé par .github/workflows/keepalive.yml. Supabase met en pause un
+-- projet gratuit dont la base a trop peu d'activité sur une semaine, et une
+-- simple lecture n'a pas suffi (pause fin novembre 2026). Le réveil écrit donc
+-- l'heure, au plus une fois par heure même si on l'appelle en boucle.
 create or replace function public.duo_ping() returns bigint
-language sql volatile security definer set search_path = duo, pg_temp as $$
-  select duo.now_ms()
+language plpgsql volatile security definer set search_path = duo, pg_temp as $$
+declare
+  v_now bigint := duo.now_ms();
+begin
+  insert into duo.keepalive as k (id, at) values (1, v_now)
+  on conflict (id) do update set at = excluded.at
+    where k.at < excluded.at - 3600000;
+  return v_now;
+end;
 $$;
 
 -- Rejoindre (ou créer) un espace.

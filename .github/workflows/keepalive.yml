@@ -1,14 +1,19 @@
-# Réveil automatique : Supabase met en pause un projet gratuit après une
-# semaine sans activité. Cette tâche appelle le relais deux fois par semaine
-# pour l'en empêcher, même pendant des vacances.
+# Réveil automatique : Supabase met en pause un projet gratuit dont la base a
+# trop peu d'activité sur une semaine. Deux appels par semaine n'ont pas suffi
+# (pause fin novembre 2026) : cette tâche appelle donc le relais trois fois par
+# jour, même pendant des vacances.
 #
-# Elle n'envoie ni ne lit aucune donnée : elle demande seulement l'heure au
-# relais. La clé utilisée est la clé publique, déjà présente dans l'app.
+# Elle ne lit ni n'envoie aucune donnée des espaces : le relais note seulement
+# l'heure de son dernier réveil. La clé utilisée est la clé publique, déjà
+# présente dans l'app.
+#
+# GitHub désactive les tâches programmées d'un dépôt public resté 60 jours sans
+# activité. Si ça arrive, il suffit de la réactiver dans l'onglet Actions.
 name: Réveil du relais
 
 on:
   schedule:
-    - cron: '17 6 * * 1,4' # lundi et jeudi, 6 h 17 UTC
+    - cron: '17 */8 * * *' # chaque jour à 0 h 17, 8 h 17 et 16 h 17 UTC
   workflow_dispatch:
 
 permissions:
