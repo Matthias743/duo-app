@@ -1,17 +1,19 @@
 """Tests du relais en ligne (Supabase).
 
-Lancement :  python -m unittest tests.test_supabase -v
+Lancement :  DUO_LIVE_TESTS=1 python -m unittest tests.test_supabase -v
 
 Ces tests appellent le vrai projet Supabase dont l'adresse et la clé publique
 sont dans app/config.js. Ils n'envoient que des données factices, dans des
-espaces de test jetables (identifiant « test-… »). Ils sont ignorés tant que
-la clé n'est pas renseignée.
+espaces de test jetables (identifiant « test-… »). Ils sont ignorés sauf si
+DUO_LIVE_TESTS=1 est défini : lancer tous les tests d'un coup ne touche
+jamais au relais en ligne.
 
 Ils ont besoin que le relais accepte plusieurs espaces, donc ils se lancent
 AVANT supabase/lock.sql.
 """
 
 import json
+import os
 import re
 import secrets
 import time
@@ -61,7 +63,10 @@ def rpc(name, **args):
         return status, payload
 
 
-@unittest.skipUnless(KEY, "clé Supabase absente de app/config.js")
+LIVE = os.environ.get("DUO_LIVE_TESTS") == "1"
+
+
+@unittest.skipUnless(KEY and LIVE, "relais en ligne : lancer avec DUO_LIVE_TESTS=1")
 class SupabaseRelayTest(unittest.TestCase):
     def setUp(self):
         self.room = "test-" + secrets.token_urlsafe(18)

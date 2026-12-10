@@ -6,7 +6,7 @@ __pycache__/
 *.pyc
 
 # Réglages personnels de l'éditeur et de Claude Code
-.claude/settings.local.json
+.claude/
 .vscode/
 .idea/
 

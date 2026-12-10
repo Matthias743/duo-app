@@ -1,88 +1,112 @@
-# Duo
+<p align="center">
+  <img src="app/icon.svg" width="76" alt="Duo logo">
+</p>
 
-Messagerie privée pour deux personnes, chiffrée de bout en bout.
+<h1 align="center">Duo</h1>
 
-Texte, photos, vidéos courtes, messages vocaux et fichiers, story de 24 h,
-flammes, réactions, galerie privée. Le serveur ne voit jamais un message en
-clair : tout est chiffré sur le téléphone avant de partir.
+<p align="center">
+  A private messenger for two people, end-to-end encrypted.<br>
+  Plain HTML, CSS and JavaScript: no framework, no build step, no dependencies.
+</p>
 
-## Comment c'est construit
+<p align="center">
+  <a href="https://matthias743.github.io/duo-app/"><strong>Open the app</strong></a>
+</p>
 
-| Partie | Rôle | Où |
+<p align="center">
+  <img src="docs/preview.png" alt="Duo screens: a conversation, the safety code check, the conversation profile and the dark theme">
+</p>
+
+Text, photos, short videos, voice messages and files, disappearing messages, a
+shared 24-hour story, streaks, reactions and a private gallery. The relay never
+sees a message in clear: everything is encrypted on the phone before it leaves.
+Duo installs on the home screen like a native app. The interface is in French.
+
+## How it works
+
+| Part | Role | Where |
 |---|---|---|
-| L'app | Interface et chiffrement, sans dépendance ni outil de build | `app/` sur GitHub Pages |
-| Le relais | Stocke et transmet du contenu déjà chiffré | Supabase (`supabase/schema.sql`) |
-| Le relais de test | Même rôle, sur l'ordinateur, pour développer | `server/relay.py` |
+| App | Interface and encryption | `app/`, served by GitHub Pages |
+| Relay | Stores and forwards content that is already encrypted | Supabase, `supabase/schema.sql` |
+| Test relay | Same role on your own computer, for development | `server/relay.py` |
 
-### Le chiffrement
+### Encryption
 
-- Chaque appareil a sa paire de clés ECDH P-256, créée et gardée sur l'appareil.
-- La clé de conversation combine l'échange de clés des deux appareils et un
-  mot de passe commun choisi à deux. Il faut les deux pour lire quoi que ce soit.
-- Messages et fichiers : AES-GCM 256, IV aléatoire, liés à leur contexte.
-- Tout ce qui reste sur l'appareil (clés, galerie, réglages, cache) est chiffré
-  par une clé maîtresse, elle-même protégée par le code secret de l'utilisateur.
-- Un code de sécurité à comparer de vive voix doit être confirmé avant de
-  pouvoir écrire.
-- Uniquement WebCrypto, intégré au navigateur. Aucune cryptographie maison.
+- Each device has its own ECDH P-256 key pair, created and kept on the device.
+- The conversation key combines the key exchange between the two devices with
+  a shared password chosen together. Reading anything takes both.
+- Messages and files use AES-GCM 256 with a random IV, bound to their context.
+- Everything stored on the device (keys, gallery, settings, cache) is encrypted
+  with a master key, itself protected by the user's passcode.
+- Nobody can write until a safety code, compared out loud or side by side, has
+  been confirmed.
+- WebCrypto only, built into the browser. No home-made cryptography.
 
-### Ce que voit le relais
+### What the relay sees
 
-Des identifiants, des clés publiques, des horaires, des tailles et le nombre
-d'envois de chacun. Jamais un texte, une photo, un surnom ou une clé.
+Identifiers, public keys, timestamps, sizes and how many messages each person
+has sent. Never a text, a photo, a nickname or a key.
 
-## Développer
+## Run it locally
 
-Lancer l'app avec le relais de test :
+1. In `app/config.js`, set `BACKEND` to `'local'`.
+2. Start the test relay:
 
-```bash
-python server/relay.py
-```
+   ```bash
+   python server/relay.py
+   ```
 
-Puis ouvrir http://localhost:8787. Pour jouer la deuxième personne, ouvrir
-http://127.0.0.1:8787 dans un autre onglet : les deux adresses ont chacune leur
-propre stockage. Le relais utilisé se choisit dans `app/config.js`.
+3. Open http://localhost:8787. To play the second person, open
+   http://127.0.0.1:8787 in another tab: each address has its own storage.
 
-Tests :
+Set `BACKEND` back to `'supabase'` before pushing.
+
+Tests:
 
 ```bash
 python -m unittest discover -s tests
 ```
 
-`tests/test_supabase.py` teste le vrai relais en ligne. Il s'exécute tant que
-la phase de test n'a pas été refermée par `supabase/lock.sql`.
+This runs the test relay suite. `tests/test_supabase.py` runs against the live
+Supabase relay: it is skipped unless `DUO_LIVE_TESTS=1` is set, and it only
+makes sense before `supabase/lock.sql` has been run.
 
-## Mettre en place le relais Supabase
+## Set up the Supabase relay
 
-1. Créer un projet Supabase.
-2. Coller `supabase/schema.sql` dans *SQL Editor* et l'exécuter.
-3. Reporter l'adresse du projet et sa clé *publishable* dans `app/config.js`.
-4. Après les essais, exécuter `supabase/lock.sql` : le relais n'accepte plus
-   qu'un seul espace.
+1. Create a Supabase project.
+2. Paste `supabase/schema.sql` into the SQL Editor and run it.
+3. Put the project URL and its *publishable* key in `app/config.js`.
+4. When testing is over, run `supabase/lock.sql`: the relay then accepts a
+   single space only.
 
-La clé *publishable* est faite pour être publique. Elle ne donne accès à aucune
-table, seulement aux fonctions `duo_*`, qui vérifient chacune le mot de passe
-commun. La clé *secret* ne doit jamais apparaître dans ce dépôt.
+The publishable key is meant to be public. It gives access to no table, only to
+the `duo_*` functions, and each of them checks the shared password. The
+*secret* key must never appear in this repository.
 
-## Mise en ligne
+## Deployment
 
-- `.github/workflows/deploy.yml` publie `app/` sur GitHub Pages à chaque envoi
-  sur `main`.
-- `.github/workflows/keepalive.yml` appelle le relais deux fois par semaine
-  pour que Supabase ne le mette pas en pause.
+- `.github/workflows/deploy.yml` publishes `app/` to GitHub Pages on every push
+  to `main` that changes it.
+- `.github/workflows/keepalive.yml` calls the relay twice a week so that
+  Supabase does not pause the free project.
 
-## Organisation
+## Project layout
 
 ```
-app/            l'application
-  main.js       discussion et interface
-  crypto.js     tout le chiffrement
-  store.js      stockage chiffré sur l'appareil
-  api.js        choix du relais (local ou Supabase)
-  camera.js     appareil photo, vidéo courte
-  editor.js     légende, dessin, filtres
-supabase/       relais en ligne (SQL)
-server/         relais de test local
-tests/          tests automatiques des deux relais
-tools/          génération des icônes
+app/            the app
+  main.js       chat and interface
+  crypto.js     all the encryption
+  store.js      encrypted storage on the device
+  api.js        picks the relay (local or Supabase)
+  camera.js     in-app camera, short videos
+  editor.js     caption, drawing, filters
+supabase/       online relay (SQL)
+server/         local test relay
+tests/          automated tests for both relays
+tools/          icon generation
+docs/           images for this README
 ```
+
+## License
+
+[MIT](LICENSE)
