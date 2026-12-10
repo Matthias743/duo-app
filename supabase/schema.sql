@@ -2,7 +2,8 @@
 -- Duo : relais sur Supabase
 --
 -- À coller en une fois dans Supabase > SQL Editor, puis « Run ».
--- Le script peut être relancé sans risque : il ne supprime aucune donnée.
+-- Le script peut être relancé sans risque : il ne supprime aucune donnée et
+-- ne touche jamais au nombre d'espaces acceptés (voir « phase de test »).
 --
 -- Principe : l'app n'a accès à aucune table. Elle ne peut appeler que les
 -- fonctions `public.duo_*` ci-dessous, et chacune vérifie la preuve du mot de
@@ -69,6 +70,9 @@ create table if not exists duo.fails (
   locked_until bigint not null default 0,
   primary key (room_id, ip)
 );
+-- Ajoutées après coup : sans effet si elles existent déjà.
+alter table duo.fails add column if not exists strikes int not null default 0;  -- blocages déjà subis
+alter table duo.fails add column if not exists last_at bigint not null default 0; -- dernier essai raté
 
 -- Heure du dernier réveil du relais (voir duo_ping).
 create table if not exists duo.keepalive (
@@ -96,16 +100,37 @@ language sql immutable as $$
   select encode(sha256(convert_to(p, 'UTF8')), 'hex')
 $$;
 
+-- Adresse du client, pour compter ses essais ratés.
+-- - cf-connecting-ip est posée par Cloudflare, devant Supabase : le client ne
+--   peut pas la choisir.
+-- - À défaut, on prend la DERNIÈRE adresse de x-forwarded-for, celle que le
+--   proxy a ajoutée. La première vient du client lui-même : la prendre lui
+--   permettait d'en changer à chaque essai et d'échapper au blocage.
+-- - Une adresse IPv6 compte pour tout son bloc /64 : une seule machine en
+--   possède souvent un entier, soit des milliards d'adresses.
 create or replace function duo.client_ip() returns text
 language plpgsql stable as $$
 declare
-  headers text;
+  v_headers json;
+  v_raw text;
+  v_ip inet;
 begin
-  headers := current_setting('request.headers', true);
-  if headers is null or headers = '' then
+  v_headers := nullif(current_setting('request.headers', true), '')::json;
+  if v_headers is null then
     return 'local';
   end if;
-  return coalesce(nullif(trim(split_part(headers::json ->> 'x-forwarded-for', ',', 1)), ''), 'unknown');
+  v_raw := nullif(trim(v_headers ->> 'cf-connecting-ip'), '');
+  if v_raw is null then
+    v_raw := nullif(trim(regexp_replace(coalesce(v_headers ->> 'x-forwarded-for', ''), '^.*,', '')), '');
+  end if;
+  if v_raw is null then
+    return 'unknown';
+  end if;
+  v_ip := v_raw::inet;
+  if family(v_ip) = 6 and not v_ip <<= '::ffff:0.0.0.0/96'::inet then
+    return host(network(set_masklen(v_ip, 64))) || '/64';
+  end if;
+  return host(v_ip);
 exception when others then
   return 'unknown';
 end
@@ -119,16 +144,29 @@ language sql volatile security definer set search_path = duo, pg_temp as $$
   )
 $$;
 
--- Note un essai raté. Au cinquième, l'adresse est bloquée une minute pour cet
--- espace. Le blocage est par adresse : une personne malveillante ne peut pas
--- bloquer les vrais utilisateurs en se trompant exprès.
+-- Note un essai raté. Au cinquième, l'adresse est bloquée pour cet espace :
+-- une minute la première fois, puis deux, quatre, huit… jusqu'à un jour. Le
+-- blocage est par adresse : une personne malveillante ne peut pas bloquer les
+-- vrais utilisateurs en se trompant exprès.
 create or replace function duo.fail(p_room text) returns void
-language sql volatile security definer set search_path = duo, pg_temp as $$
-  insert into duo.fails as f (room_id, ip, count, locked_until)
-  values (p_room, duo.client_ip(), 1, 0)
+language plpgsql volatile security definer set search_path = duo, pg_temp as $$
+declare
+  v_ip text := duo.client_ip();
+  v_now bigint := duo.now_ms();
+begin
+  -- Ménage : un compteur resté une semaine sans nouvel essai disparaît.
+  delete from duo.fails
+  where room_id = p_room and last_at < v_now - 604800000 and locked_until < v_now;
+  insert into duo.fails as f (room_id, ip, count, locked_until, strikes, last_at)
+  values (p_room, v_ip, 1, 0, 0, v_now)
   on conflict (room_id, ip) do update set
     count = case when f.count + 1 >= 5 then 0 else f.count + 1 end,
-    locked_until = case when f.count + 1 >= 5 then duo.now_ms() + 60000 else f.locked_until end
+    strikes = case when f.count + 1 >= 5 then least(f.strikes + 1, 30) else f.strikes end,
+    locked_until = case when f.count + 1 >= 5
+      then v_now + least(60000::bigint << least(f.strikes, 11), 86400000)
+      else f.locked_until end,
+    last_at = v_now;
+end
 $$;
 
 create or replace function duo.clear_fails(p_room text) returns void
@@ -573,8 +611,10 @@ create policy "duo_delete" on storage.objects for delete to anon, authenticated
   using (bucket_id = 'duo' and duo.blob_deletable(name));
 
 -- ---------- phase de test ----------
--- Pendant les essais, le relais accepte plusieurs espaces. Le script
--- supabase/lock.sql le referme sur un seul espace : le vôtre.
-update duo.config set max_rooms = 40 where id = 1;
+-- Ce script ne modifie jamais max_rooms : le relancer ne rouvre donc pas le
+-- relais. Une installation neuve n'accepte qu'un espace. Pour lancer d'abord
+-- tests/test_supabase.py, ouvrez le relais à la main :
+--   update duo.config set max_rooms = 40 where id = 1;
+-- puis refermez-le avec supabase/lock.sql avant de créer votre vrai espace.
 
 select 'Duo : relais installé' as resultat;

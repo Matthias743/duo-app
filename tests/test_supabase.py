@@ -8,8 +8,9 @@ espaces de test jetables (identifiant « test-… »). Ils sont ignorés sauf si
 DUO_LIVE_TESTS=1 est défini : lancer tous les tests d'un coup ne touche
 jamais au relais en ligne.
 
-Ils ont besoin que le relais accepte plusieurs espaces, donc ils se lancent
-AVANT supabase/lock.sql.
+Ils ont besoin que le relais accepte plusieurs espaces : ils se lancent
+pendant une phase de test ouverte à la main (voir la fin de
+supabase/schema.sql), AVANT supabase/lock.sql.
 """
 
 import json

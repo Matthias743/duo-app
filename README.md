@@ -67,17 +67,24 @@ Tests:
 python -m unittest discover -s tests
 ```
 
-This runs the test relay suite. `tests/test_supabase.py` runs against the live
+This runs the test relay suite. `tests/test_schema.py` installs
+`supabase/schema.sql` twice in a throwaway local PostgreSQL and checks the
+relay functions; it needs `pip install pgserver` and is skipped otherwise.
+`tests/test_supabase.py` runs against the live
 Supabase relay: it is skipped unless `DUO_LIVE_TESTS=1` is set, and it only
 makes sense before `supabase/lock.sql` has been run.
 
 ## Set up the Supabase relay
 
 1. Create a Supabase project.
-2. Paste `supabase/schema.sql` into the SQL Editor and run it.
+2. Paste `supabase/schema.sql` into the SQL Editor and run it. The relay then
+   accepts a single space. Running the script again later is safe: it never
+   reopens the relay.
 3. Put the project URL and its *publishable* key in `app/config.js`.
-4. When testing is over, run `supabase/lock.sql`: the relay then accepts a
-   single space only.
+4. To run `tests/test_supabase.py` first, open the relay to test spaces with
+   `update duo.config set max_rooms = 40 where id = 1;`. When testing is over,
+   run `supabase/lock.sql`: it deletes every space and accepts a single one
+   again.
 
 The publishable key is meant to be public. It gives access to no table, only to
 the `duo_*` functions, and each of them checks the shared password. The
