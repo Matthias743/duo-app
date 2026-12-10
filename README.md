@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://matthias743.github.io/duo-app/"><strong>Open the app</strong></a>
+  <a href="https://duo-matthias.github.io/duo-app/"><strong>Open the app</strong></a>
 </p>
 
 <p align="center">
